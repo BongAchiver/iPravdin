@@ -19,7 +19,8 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
-  const options = new firefox.Options().setBinary('C:/Program Files/Mozilla Firefox/firefox.exe').addArguments('-headless', '--width=1280', '--height=1000');
+  const options = new firefox.Options().addArguments('-headless', '--width=1280', '--height=1000');
+  if (process.env.FIREFOX_BIN) options.setBinary(process.env.FIREFOX_BIN);
   options.setPreference('extensions.webextensions.uuids', JSON.stringify({ 'inikolayev-firefox@vint352.local': '82cf49f6-d6ad-44ce-bc1d-9bd2d9c304fe' }));
   options.setPreference('ui.systemUsesDarkTheme', 0);
   // System access is limited to this disposable headless test profile.
@@ -50,12 +51,20 @@ const server = http.createServer((req, res) => {
     await driver.wait(async () => await driver.findElement(By.id('activate')).isEnabled(), 5000);
     await driver.manage().window().setRect({ width: 1280, height: 1100 });
     fs.mkdirSync('artifacts', { recursive: true });
-    fs.writeFileSync('artifacts/settings-light.png', await driver.takeScreenshot(), 'base64');
+    assert.equal(await driver.executeScript('return getComputedStyle(document.documentElement).colorScheme'), 'dark');
     await driver.setContext(firefox.Context.CHROME);
     await driver.executeScript('Services.prefs.setIntPref("ui.systemUsesDarkTheme", 1)');
     await driver.setContext(firefox.Context.CONTENT);
     await driver.wait(async () => await driver.executeScript('return matchMedia("(prefers-color-scheme: dark)").matches'), 5000);
     fs.writeFileSync('artifacts/settings-dark.png', await driver.takeScreenshot(), 'base64');
+    await driver.executeAsyncScript('const done=arguments[0];browser.storage.local.set({replacementChance:0}).then(done)');
+    await driver.switchTo().window(pageTab);
+    await driver.wait(async () => (await driver.findElement(By.id('normal')).getAttribute('src')) === `${url}/original.jpg`, 5000);
+    await driver.switchTo().window(settingsTab);
+    await driver.executeAsyncScript('const done=arguments[0];browser.storage.local.set({replacementChance:100}).then(done)');
+    await driver.switchTo().window(pageTab);
+    await driver.wait(async () => (await driver.findElement(By.id('normal')).getAttribute('src')).startsWith('moz-extension:'), 5000);
+    await driver.switchTo().window(settingsTab);
     await driver.findElement(By.id('activate')).click();
     await driver.switchTo().window(pageTab);
     await driver.wait(async () => (await driver.findElement(By.id('normal')).getAttribute('src')) === `${url}/original.jpg`, 5000);
@@ -79,11 +88,11 @@ const server = http.createServer((req, res) => {
     await driver.get(`${base}ipravdin/options/popup.html`);
     await driver.wait(async () => await driver.findElement(By.id('activate')).isEnabled(), 5000);
     await driver.wait(async () => (await driver.findElement(By.css('.mood-value')).getText()).includes('/100'), 5000);
-    await driver.executeAsyncScript('const done=arguments[0];browser.storage.local.get("gameState").then(async v=>{v.gameState={...PravdinGame.empty(),...v.gameState,mood:24};await browser.storage.local.set({gameState:v.gameState});done(true)})');
+    await driver.executeAsyncScript('const done=arguments[0];browser.storage.local.get("gameState").then(async v=>{v.gameState={...PravdinGame.empty(),...v.gameState,life:null,mood:24};await browser.storage.local.set({gameState:v.gameState});done(true)})');
     await driver.wait(async () => (await driver.findElement(By.css('[role="progressbar"]')).getAttribute('aria-valuenow')) === '24', 5000);
     await driver.wait(async () => (await driver.findElement(By.css('.companion-photo')).getAttribute('src')).endsWith('/reactions/stern.jpg'), 5000);
     await driver.findElement(By.css('.companion-head')).click();
-    await driver.wait(async () => (await driver.findElement(By.css('[role="progressbar"]')).getAttribute('aria-valuenow')) === '27', 5000);
+    await driver.wait(async () => (await driver.findElement(By.css('[role="progressbar"]')).getAttribute('aria-valuenow')) > 24, 5000);
     await driver.wait(async () => (await driver.findElement(By.css('.companion-photo')).getAttribute('src')).endsWith('/reactions/happy.jpg'), 5000);
     const talk = await driver.findElement(By.css('.companion-actions [data-interact="talk"]'));
     assert.ok((await talk.getText()).includes('Поболтать'));
@@ -154,9 +163,12 @@ const server = http.createServer((req, res) => {
     await driver.switchTo().window(pageTab);
     await driver.wait(async () => (await driver.findElements(By.id('ipravdin-hidden'))).length === 1, 5000);
     assert.equal(await driver.findElement(By.id('normal')).getAttribute('src'), `${url}/original.jpg`);
+    await driver.executeScript('document.querySelector("#ipravdin-hidden").remove()');
+    await driver.wait(async () => (await driver.findElements(By.id('ipravdin-hidden'))).length === 1, 5000);
     const hiding = await driver.findElement(By.id('ipravdin-hidden')).getShadowRoot();
     await (await hiding.findElement(By.css('button'))).click();
     await driver.wait(async () => (await driver.findElements(By.id('ipravdin-hidden'))).length === 0, 5000);
+    await driver.wait(async () => (await driver.findElement(By.id('normal')).getAttribute('src')).startsWith('moz-extension:'), 5000);
     await driver.switchTo().window(settingsTab);
     const found = await driver.executeAsyncScript('const done=arguments[0];browser.storage.local.get("gameState").then(v=>done(v.gameState.found))');
     assert.equal(found, 1);

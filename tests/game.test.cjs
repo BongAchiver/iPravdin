@@ -128,9 +128,9 @@ test('concurrent answers award points once and cannot be submitted by another ta
 test('wrong answers and skips change mood and streak without awarding XP', async () => {
   const f = fixture(); let r = await f.send('quiz'); let e = r.state.encounter;
   r = await f.send('answer', { id: e.id, answer: (e.question.correct + 1) % e.question.answers.length });
-  assert.equal(r.state.mood, 54); assert.equal(r.state.attempted, 1); assert.equal(r.state.xp, 0); assert.match(r.text, /Правильный ответ/);
+  assert.equal(r.state.mood, 57); assert.equal(r.state.attempted, 1); assert.equal(r.state.xp, 0); assert.match(r.text, /Правильный ответ/);
   e = (await f.send('quiz')).state.encounter;
-  r = await f.send('skip', { id: e.id }); assert.equal(r.state.mood, 51); assert.equal(r.state.encounter, null);
+  r = await f.send('skip', { id: e.id }); assert.equal(r.state.mood, 56); assert.equal(r.state.encounter, null);
 });
 test('a ticket uses three distinct questions, gives a completion bonus, and is daily', async () => {
   const f = fixture(); let r = await f.send('ticket'); const ids = new Set();
@@ -141,7 +141,7 @@ test('a ticket uses three distinct questions, gives a completion bonus, and is d
 test('pets and tea have cooldowns and disabled games and excluded sites cannot earn rewards', async () => {
   const f = fixture(); await f.send('pet'); await f.send('pet'); assert.equal(f.data.gameState.pets, 1); assert.equal(f.data.gameState.mood, 63);
   f.advance(30000); await f.send('pet'); assert.equal(f.data.gameState.pets, 2);
-  await f.send('tea'); await f.send('tea'); assert.equal(f.data.gameState.mood, 68);
+  await f.send('tea'); await f.send('tea'); assert.equal(f.data.gameState.mood, 66);
   f.data.excluded = ['example.org']; assert.ok((await f.send('pet')).error); assert.ok((await f.send('quiz')).error);
   delete f.data.excluded; await f.send('prefs', { value: { enabled: false, interval: 10 } }); assert.ok((await f.send('quiz')).error);
 });
@@ -228,4 +228,48 @@ test('practice reports transport failure instead of leaving a blank page', async
   w.eval(read('settings.js')); w.eval(read('game.js')); w.eval(read('game-content.js'));
   try { await new Promise(r => setTimeout(r, 50)); assert.match(w.document.getElementById('practiceStatus').textContent, /No receiver/); assert.ok(w.document.getElementById('ipravdin-encounter')); }
   finally { w.dispatchEvent(new w.Event('pagehide')); w.close(); }
+});
+
+test('rest, attention and trust survive a restart and reading does not mutate progress', async () => {
+  const f = fixture({ gameState: { xp: 80, mood: 45, collection: { tea: 2 } } });
+  await f.send('talk');
+  const first = f.data.gameState.life;
+  f.advance(60000);
+  await f.send('talk');
+  const state = f.data.gameState;
+  assert.equal(first.trust, state.life.trust);
+  assert.ok(state.life.company > first.company);
+  assert.equal(state.xp, 80);
+  assert.equal(state.collection.tea, 2);
+  const loaded = fixture(f.data);
+  const before = structuredClone(loaded.data);
+  const later = loaded.G.condition(loaded.data.gameState, state.life.at + 12 * 3600000);
+  assert.ok(later.energy > state.life.energy);
+  assert.ok(later.company < state.life.company);
+  assert.ok(later.curiosity > state.life.curiosity);
+  assert.equal(later.trust, first.trust);
+  assert.deepEqual(loaded.data, before);
+});
+
+test('tea is more helpful after a long study session', () => {
+  const { G } = fixture();
+  const rested = G.empty();
+  const tired = G.empty();
+  for (let i = 0; i < 6; i++) G.experience(tired, 'correct', 1000);
+  const initial = tired.mood;
+  assert.ok(tired.life.energy < 10);
+  G.experience(tired, 'tea', 2000);
+  G.experience(rested, 'tea', 2000);
+  assert.ok(tired.mood - initial > rested.mood - 60);
+  assert.ok(tired.life.energy > 60);
+});
+
+test('quest handles Wikipedia mobile, encoded spaces and index links, respecting exclusions', async () => {
+  const f = fixture({ excluded: ['wikipedia.org'] });
+  assert.ok((await f.send('quest')).error);
+  const url = 'https://ru.wikipedia.org/wiki/Предел_функции';
+  assert.ok(f.G.samePage(url, encodeURI('https://ru.m.wikipedia.org/wiki/Предел функции#x')));
+  assert.ok(f.G.samePage(url, 'https://ru.wikipedia.org/w/index.php?title=Предел+функции'));
+  assert.ok(!f.G.samePage(url, 'https://example.org/wiki/Предел_функции'));
+  assert.ok(!f.G.samePage(url, 'https://ru.wikipedia.org/wiki/Другая_статья'));
 });

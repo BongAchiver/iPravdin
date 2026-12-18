@@ -3,10 +3,11 @@ const assert = require('node:assert/strict');
 const { JSDOM } = require('jsdom');
 const fs = require('node:fs');
 const read = name => fs.readFileSync(`app/ipravdin/${name}`, 'utf8');
-async function fixture(html, values = {}, date) {
+async function fixture(html, values = {}, date, random) {
   const dom = new JSDOM(html, { url: 'https://news.example.org/', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   if (date) { const NativeDate = w.Date; w.Date = class extends NativeDate { constructor(...args) { super(...(args.length ? args : [date])); } }; }
+  if (random) w.Math.random = random;
   let listener;
   w.browser = {
     runtime: { getURL: path => `moz-extension://test/${path}` },
@@ -14,7 +15,7 @@ async function fixture(html, values = {}, date) {
   };
   w.HTMLElement.prototype.getBoundingClientRect = function () { return { width: Number(this.getAttribute('width') || 200), height: Number(this.getAttribute('height') || 100) }; };
   w.eval(read('settings.js')); w.eval(read('ipravdin.js'));
-  const settle = () => new Promise(resolve => setTimeout(resolve, 60));
+  const settle = () => new Promise(resolve => w.requestAnimationFrame(() => w.requestAnimationFrame(resolve)));
   await settle();
   return { w, settle, change: async changes => { listener(changes, 'local'); await settle(); }, close: () => { w.dispatchEvent(new w.Event('pagehide')); w.close(); } };
 }
@@ -85,4 +86,22 @@ test('latest picture source updates are restored', async () => {
 test('September 3 also uses only the supplied Pravdin photos', async () => {
   const f = await fixture('<img src="a.jpg">', {}, '2026-09-03T12:00:00');
   try { assert.match(f.w.document.querySelector('img').src, /(?:portrait|closeup)\.jpg$/); } finally { f.close(); }
+});
+
+test('chance is sampled once per image and stays stable across rescans', async () => {
+  const draws = [.9, .1, .2];
+  const f = await fixture('<img src="a.jpg"><img src="b.jpg">', { replacementChance: 50 }, null, () => draws.shift() ?? .1);
+  try {
+    const [a, b] = f.w.document.images;
+    assert.equal(a.getAttribute('src'), 'a.jpg');
+    assert.match(b.src, /^moz-extension:/);
+    f.w.dispatchEvent(new f.w.Event('resize'));
+    await f.settle();
+    assert.equal(a.getAttribute('src'), 'a.jpg');
+    await f.change({ replacementChance: { newValue: 0 } });
+    assert.equal(b.getAttribute('src'), 'b.jpg');
+    await f.change({ replacementChance: { newValue: 50 } });
+    assert.equal(a.getAttribute('src'), 'a.jpg');
+    assert.match(b.src, /^moz-extension:/);
+  } finally { f.close(); }
 });

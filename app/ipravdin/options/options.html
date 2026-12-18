@@ -1,28 +1,112 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>iPravdin · Настройки</title><link rel="stylesheet" href="options.css"><script src="../settings.js" defer></script><script src="../game-bank.js" defer></script><script src="../game-lines.js" defer></script><script src="../game.js" defer></script><script src="options.js" defer></script><script src="game-ui.js" defer></script><script src="companion.js" defer></script><script src="debug.js" defer></script></head>
-<body>
-  <main class="shell">
-    <header class="header"><a class="brand" href="options.html"><img class="brand-icon" src="../icons/icon-48.png" alt=""> iPravdin<span class="edition">для Firefox</span></a><span class="pill">Локально. Без слежки.</span></header>
-    <section class="hero">
-      <div class="hero-copy"><span class="eyebrow">ИНТЕРНЕТ С ХАРАКТЕРОМ</span><h1>Всё пройдёт.<br>Правдин <em>останется.</em></h1><p>Любимые сайты, неожиданные фотографии.<br>Добавьте немного Правдина в обычный день.</p><div class="hero-meta"><span class="status-dot"></span><span id="heroStatus">Загружаем настройки…</span></div></div>
-      <div class="portrait companion" data-companion><img class="companion-photo" src="../photos/portrait.jpg" alt="Правдин"><button class="companion-head" data-interact="pet" type="button" aria-label="Погладить Правдина по голове" title="Поводите курсором по голове">♡</button><span class="companion-spark" aria-hidden="true">♡ ✦ ♡</span><p class="companion-bubble" role="status">На случай, если интернету не хватает Правдина.</p><div class="companion-actions"><button data-interact="talk" type="button">↔ Поболтать</button><button data-interact="tea" type="button">☕ Чай</button></div></div>
-    </section>
-    <section class="dashboard" aria-label="Настройки расширения">
-      <div class="card controls"><div class="section-heading"><span class="eyebrow">01 / УПРАВЛЕНИЕ</span><h2>Настроение интернета</h2></div>
-        <label class="setting"><span><strong>Режим Правдина</strong><small>Заменять фотографии на открытых страницах</small></span><input id="activate" class="toggle" type="checkbox" role="switch" disabled></label>
-        <label class="setting"><span><strong>Быстрое переключение</strong><small>Пункт в меню по правому клику</small></span><input id="contextmenu" class="toggle" type="checkbox" role="switch" disabled></label>
-        <label class="setting"><span><strong>Беречь мелочи</strong><small>Оставлять иконки меньше 48 px как есть</small></span><input id="skipSmall" class="toggle" type="checkbox" role="switch" disabled></label>
-        <div class="note"><span aria-hidden="true">↺</span> Изменения применяются сразу. При выключении вернутся исходные изображения.</div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>iPravdin · Настройки</title>
+    <link rel="stylesheet" href="options.css" />
+    <script src="../settings.js" defer></script>
+    <script src="../game-bank.js" defer></script>
+    <script src="../game-lines.js" defer></script>
+    <script src="../game.js" defer></script>
+    <script src="options.js" defer></script>
+    <script src="game-ui.js" defer></script>
+    <script src="companion.js" defer></script>
+    <script src="debug.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <a class="brand" href="options.html">iPravdin</a>
+        <nav>
+          <a href="#controls">Подмена</a><a href="#gamePanel">Зачётка</a><a href="#debugPanel">Лаборатория</a>
+        </nav>
+        <span class="hero-meta"><span class="status-dot"></span><span id="heroStatus"></span></span>
+      </header>
+      <div class="workspace">
+        <section class="profile companion" data-companion>
+          <div class="portrait">
+            <img class="companion-photo" src="../photos/portrait.jpg" alt="Правдин" />
+            <button
+              class="companion-head"
+              data-interact="pet"
+              type="button"
+              aria-label="Погладить Правдина"
+              title="Погладить Правдина"
+            >
+              ♡
+            </button>
+            <span class="companion-spark" aria-hidden="true">♡</span>
+          </div>
+          <div class="profile-copy">
+            <h1>Правдин</h1>
+            <span data-bond></span>
+            <p class="companion-bubble" role="status"></p>
+            <div class="companion-actions">
+              <button data-interact="talk" type="button">Поболтать</button>
+              <button data-interact="tea" type="button">Предложить чай</button>
+            </div>
+          </div>
+          <div class="needs">
+            <label>Энергия <progress data-need="energy" max="100"></progress></label>
+            <label>Общение <progress data-need="company" max="100"></progress></label>
+            <label>Интерес <progress data-need="curiosity" max="100"></progress></label>
+          </div>
+        </section>
+        <div class="settings">
+          <section class="dashboard" aria-label="Настройки расширения">
+            <div class="card controls" id="controls">
+              <div class="section-heading"><h2>Подмена фото</h2></div>
+              <label class="setting"
+                ><span><strong>Заменять фотографии</strong><small>На открытых страницах</small></span
+                ><input id="activate" class="toggle" type="checkbox" role="switch" disabled
+              /></label>
+              <label class="chance"
+                >Шанс подмены <output id="chanceValue" for="replacementChance"></output>
+                <input type="range" min="0" max="100" step="1" id="replacementChance" />
+              </label>
+              <label class="setting"
+                ><span><strong>Контекстное меню</strong><small>Пункт в меню по правому клику</small></span
+                ><input id="contextmenu" class="toggle" type="checkbox" role="switch" disabled
+              /></label>
+              <label class="setting"
+                ><span
+                  ><strong>Пропускать иконки</strong><small>Не менять изображения меньше 48 px</small></span
+                ><input id="skipSmall" class="toggle" type="checkbox" role="switch" disabled
+              /></label>
+            </div>
+            <div class="card exclusions">
+              <div class="section-heading">
+                <h2>Исключения</h2>
+                <p>На этих сайтах и их поддоменах останутся оригиналы.</p>
+              </div>
+              <form id="domainForm">
+                <label class="sr-only" for="domain">Домен сайта</label>
+                <div class="input-row">
+                  <input
+                    id="domain"
+                    placeholder="example.org"
+                    maxlength="253"
+                    autocomplete="off"
+                    spellcheck="false"
+                    required
+                  /><button type="submit" id="addDomain" disabled>Добавить</button>
+                </div>
+              </form>
+              <ul id="excludedList" class="domain-list" aria-label="Исключённые сайты"></ul>
+              <p id="emptyList" class="empty-list">Нет исключений.</p>
+            </div>
+          </section>
+          <section id="eventSettings"><h2>Встречи</h2></section>
+          <section
+            id="gamePanel"
+            class="card game-panel"
+            aria-label="Зачётка, коллекция и игровые события"
+          ></section>
+          <section id="debugPanel" class="card game-panel" aria-label="Режим отладки"></section>
+        </div>
       </div>
-      <div class="card exclusions"><div class="section-heading"><span class="eyebrow">02 / ИСКЛЮЧЕНИЯ</span><h2>Здесь без Правдина</h2><p>Оставьте некоторые сайты в привычном виде.<br>Поддомены тоже попадут в исключения.</p></div>
-        <form id="domainForm"><label class="sr-only" for="domain">Домен сайта</label><div class="input-row"><input id="domain" placeholder="example.org" maxlength="253" autocomplete="off" spellcheck="false" required><button type="submit" id="addDomain" disabled>Добавить <span aria-hidden="true">+</span></button></div></form>
-        <ul id="excludedList" class="domain-list" aria-label="Исключённые сайты"></ul><p id="emptyList" class="empty-list">Пока все сайты на одной волне.</p>
-      </div>
-    </section>
-    <section id="gamePanel" class="card game-panel" aria-label="Зачётка, коллекция и игровые события"></section>
-    <section id="debugPanel" class="card game-panel" aria-label="Режим отладки"></section>
-    <footer><span>Матан. Коллекция. Правдин.</span><span>iPravdin <span class="footer-version">2.6</span></span></footer>
-    <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
-  </main>
-</body></html>
+      <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

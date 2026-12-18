@@ -45,7 +45,59 @@ globalThis.PravdinGame = (() => {
     { title: 'Точная верхняя и нижняя границы', hint: 'Он спрятался между супремумом и инфимумом. Ищите статью «Точная верхняя и нижняя границы» в русской Википедии.', url: 'https://ru.wikipedia.org/wiki/Точная_верхняя_и_нижняя_границы' }
   ];
   const empty = () => ({ mood: 60, xp: 0, solved: 0, attempted: 0, streak: 0, best: 0, pets: 0, found: 0, collection: {}, nextAt: 0, lastPet: 0, encounter: null, quest: null });
-  const mood = n => n >= 80 ? 'Доволен вами' : n >= 50 ? 'Присматривается' : n >= 25 ? 'Недоволен' : 'Ждёт на пересдаче';
+  const mood = n => n >= 80 ? 'Воодушевлён' : n >= 50 ? 'В хорошем духе' : n >= 25 ? 'Задумчив' : 'Нужна передышка';
+  const hour = 3600000;
+  // Project elapsed time from the last interaction. Reading the popup never advances the clock.
+  function condition(state, now = Date.now()) {
+    const life = state.life || {};
+    const hours = Math.max(0, now - (life.at ?? now)) / hour;
+    const relax = (value, target, duration) => target + (value - target) * Math.exp(-hours / duration);
+    const trust = bounded(life.trust, 35);
+    const energy = relax(bounded(life.energy, 75), 95, 3);
+    const company = relax(bounded(life.company, 55), 15, 12);
+    const curiosity = relax(bounded(life.curiosity, 65), 100, 6);
+    const baseline = 22 + trust * .28 + energy * .22 + company * .25;
+    const feeling = relax(bounded(state.mood, 60), baseline, 2);
+    const bond = trust >= 80 ? 'Близкий друг' : trust >= 55 ? 'Приятель' : trust >= 25 ? 'Знакомый' : 'Присматривается';
+    let wish = 'Как насчёт задачи на двоих?';
+    if (energy < 40) wish = 'Голова гудит. Заварим чай?';
+    else if (company < 40) wish = 'Давно не болтали. Как у вас дела?';
+    else if (curiosity < 35) wish = 'С меня хватит формул. Сыграем в прятки?';
+    else if (life.kind === 'wrong' && hours < .5) wish = 'Давайте ещё раз. Разберём ошибку вместе?';
+    else if (life.kind === 'found' && hours < .5) wish = 'В следующий раз спрячусь получше!';
+    else if (trust >= 55) wish = 'Рад вас видеть! Берём билет на двоих?';
+    return { energy, company, curiosity, trust, feeling, bond, wish };
+  }
+  function experience(state, kind, now) {
+    const life = state.life || {};
+    const { energy, company, curiosity, trust, feeling } = condition(state, now);
+    const care = ['pet', 'tea', 'talk'].includes(kind);
+    const study = ['correct', 'wrong'].includes(kind);
+    const play = ['found', 'collect'].includes(kind);
+    const need = kind === 'tea' ? 100 - energy : care ? 100 - company : curiosity;
+    const repeated = kind === life.kind && now - life.at < hour / 4;
+    const engagement = need / 100 * (repeated ? .25 : 1);
+    const rested = energy / 100;
+    const comeback = kind === 'correct' && life.kind === 'wrong' && now - life.at < hour;
+    const effects = {
+      pet: 7 * engagement, tea: 12 * engagement, talk: 8 * engagement,
+      correct: (6 + 6 * engagement) * rested + (comeback ? 4 : 0),
+      wrong: -2 - 5 * (1 - rested), skip: repeated ? -3 : -1,
+      found: 5 + 6 * engagement, collect: 2 + 3 * engagement
+    };
+    // Trust remembers care over many sessions. Accidental double clicks cannot farm it.
+    const remembered = now - (life.memoryAt ?? -Infinity) >= hour / 4;
+    const gain = kind === 'skip' ? -Number(life.kind === 'skip') : engagement * 2;
+    const memory = remembered ? gain : 0;
+    state.life = {
+      at: now, kind, memoryAt: remembered ? now : life.memoryAt,
+      trust: bounded(trust + memory, trust),
+      energy: bounded(energy + (kind === 'tea' ? need * .7 : study ? -12 : play ? -4 : 0), energy),
+      company: bounded(company + (care ? (100 - company) * .45 : play ? 10 : study ? 4 : 0), company),
+      curiosity: bounded(curiosity + (study ? -18 : play ? 22 : kind === 'talk' ? 5 : 0), curiosity)
+    };
+    state.mood = Math.round(bounded(feeling + effects[kind], feeling));
+  }
   const bounded = (n, fallback, max = 100) => Number.isFinite(Number(n)) ? Math.max(0, Math.min(max, Number(n))) : fallback;
   function preferences(value = {}) {
     return { enabled: value.enabled !== false, interval: [5, 10, 30, 60].includes(value.interval) ? value.interval : 5,
@@ -67,11 +119,12 @@ globalThis.PravdinGame = (() => {
   }
   function eventKind(r, events = { quiz: 55, watch: 20, rare: 25 }) { return ['quiz', 'watch', 'rare'][weighted(r, [events.quiz, events.watch, events.rare])] || null; }
   function visual(state = {}, now = Date.now()) {
-    const n = bounded(state.mood, 60);
+    const life = condition(state, now);
+    const n = Math.round(life.feeling);
     const action = state.lastAction && now - state.lastAction.at < 6000 ? state.lastAction.kind : null;
-    return { mood: n, label: mood(n), color: n >= 80 ? '#a4d85e' : n >= 50 ? '#b0a0ff' : n >= 25 ? '#efbd69' : '#e7858e',
+    return { ...life, mood: n, label: mood(n), color: n >= 80 ? '#a4d85e' : n >= 50 ? '#b0a0ff' : n >= 25 ? '#efbd69' : '#e7858e',
       photo: action === 'tea' ? 'ipravdin/collectibles/tea.jpg' : action === 'pet' || n >= 80 ? 'ipravdin/reactions/happy.jpg' : n < 50 ? 'ipravdin/reactions/stern.jpg' : 'ipravdin/photos/portrait.jpg',
-      action, text: action ? state.lastAction.text : mood(n) };
+      action, text: action ? state.lastAction.text : life.wish };
   }
   function shuffled(question, random = Math.random) {
     const order = question.answers.map((_, i) => i);
@@ -97,6 +150,15 @@ globalThis.PravdinGame = (() => {
     const pool = [...PravdinLines[kind], ...context];
     return draw(state, `phrase:${kind}`, pool, random);
   }
-  const samePage = (a, b) => { try { const x = new URL(a), y = new URL(b); return x.origin === y.origin && decodeURIComponent(x.pathname) === decodeURIComponent(y.pathname); } catch { return false; } };
-  return { questions, species, quests, empty, mood, roll, eventKind, preferences, visual, shuffled, samePage, nextQuestion, phrase, lines: PravdinLines };
+  function samePage(a, b) {
+    function article(url) {
+      const page = new URL(url);
+      if (page.hostname === 'ru.m.wikipedia.org') page.hostname = 'ru.wikipedia.org';
+      const path = page.pathname === '/w/index.php' && page.searchParams.has('title')
+        ? '/wiki/' + page.searchParams.get('title') : decodeURIComponent(page.pathname);
+      return page.origin + path.replaceAll(' ', '_').normalize();
+    }
+    try { return article(a) === article(b); } catch { return false; }
+  }
+  return { questions, species, quests, empty, mood, roll, eventKind, preferences, condition, experience, visual, shuffled, samePage, nextQuestion, phrase, lines: PravdinLines };
 })();
